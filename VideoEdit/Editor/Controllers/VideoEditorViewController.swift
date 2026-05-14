@@ -24,6 +24,11 @@ final class VideoEditorViewController: UIViewController {
     private var currentVolumeAdjustmentView: VideoEditorVolumeView?
     private var originalVolume: Float?
     private var isVolumePanelPresented = false
+    private var currentSpeedAdjustmentClipIndex: Int?
+    private var currentSpeedAdjustmentView: VideoEditorSpeedView?
+    private var originalSpeed: Double?
+    private var isSpeedPanelPresented = false
+    private var projectSnapshotBeforeSpeed: Project?
     private let timelineTimeUnit = LHTimeUnit(unitTime: CMTime(seconds: 1, preferredTimescale: 30), unitWidth: 44)
 
     private let contentView = UIView()
@@ -42,6 +47,7 @@ final class VideoEditorViewController: UIViewController {
     private let redoButton = UIButton(type: .system)
     private let splitButton = VerticalButton(type: .system)
     private let volumeButton = VerticalButton(type: .system)
+    private let speedButton = VerticalButton(type: .system)
     private let deleteButton = VerticalButton(type: .system)
     private let addButton = VerticalButton(type: .system)
     private let addVideoButton = UIButton(type: .system)
@@ -188,13 +194,13 @@ final class VideoEditorViewController: UIViewController {
         volumeButton.configure(image: systemImage("speaker.wave.2.fill"), title: "Volume")
         volumeButton.addTarget(self, action: #selector(volumeTapped), for: .touchUpInside)
 
+        speedButton.configure(image: systemImage("speedometer"), title: "Speed")
+        speedButton.addTarget(self, action: #selector(speedTapped), for: .touchUpInside)
+
         deleteButton.configure(image: systemImage("trash"), title: "Delete")
         deleteButton.addTarget(self, action: #selector(deleteTapped), for: .touchUpInside)
 
-        addButton.configure(image: systemImage("plus"), title: "Add")
-        addButton.addTarget(self, action: #selector(addTapped), for: .touchUpInside)
-
-        let actionStack = UIStackView(arrangedSubviews: [splitButton, volumeButton, deleteButton, addButton])
+        let actionStack = UIStackView(arrangedSubviews: [splitButton, volumeButton, speedButton, deleteButton])
         actionStack.axis = .horizontal
         actionStack.distribution = .fillEqually
         actionStack.spacing = 0
@@ -334,7 +340,7 @@ final class VideoEditorViewController: UIViewController {
 
     private func updateButtonStates() {
         let hasClips = !project.clips.isEmpty
-        [splitButton, volumeButton, deleteButton, addButton].forEach { button in
+        [splitButton, volumeButton, speedButton, deleteButton].forEach { button in
             button.isEnabled = hasClips
             button.alpha = hasClips ? 1 : 0.45
         }
@@ -489,6 +495,70 @@ final class VideoEditorViewController: UIViewController {
             volumeView.alpha = 1
         }
         currentVolumeAdjustmentView = volumeView
+    }
+
+    private func showSpeedPanel(for index: Int) {
+        guard currentSpeedAdjustmentView == nil, let clip = project.clip(at: index) else { return }
+
+        print("[SPEED_BEFORE] clip[\(index)] completeDuration=\(clip.completeDuration) speed=\(clip.speed) leftInset=\(clip.leftInset) rightInset=\(clip.rightInset) clippingDuration=\(clip.clippingDuration) projectStart=\(clip.projectStart.seconds)")
+
+        isSpeedPanelPresented = true
+        currentSpeedAdjustmentClipIndex = index
+        originalSpeed = clip.speed
+        projectSnapshotBeforeSpeed = project.deepCopy()
+        beginProjectChangeIfNeeded()
+
+        let speedView = VideoEditorSpeedView()
+        speedView.speed = Float(clip.speed)
+        speedView.onCancel = { [weak self] in
+            guard let self = self else { return }
+            if let snapshot = self.projectSnapshotBeforeSpeed {
+                self.project = snapshot
+            }
+            self.endSpeedEdit(shouldKeepCurrentSelection: false)
+        }
+        speedView.onConfirm = { [weak self] speed in
+            guard let self = self else { return }
+            print("[SPEED_CONFIRM] sliderValue=\(speed)")
+            self.project.setSpeed(Double(speed), at: index)
+            if let clip = self.project.clip(at: index) {
+                print("[SPEED_AFTER]  clip[\(index)] completeDuration=\(clip.completeDuration) speed=\(clip.speed) leftInset=\(clip.leftInset) rightInset=\(clip.rightInset) clippingDuration=\(clip.clippingDuration) projectStart=\(clip.projectStart.seconds)")
+            }
+            self.endSpeedEdit(shouldKeepCurrentSelection: true)
+        }
+
+        view.addSubview(speedView)
+        speedView.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            speedView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            speedView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            speedView.topAnchor.constraint(equalTo: view.topAnchor),
+            speedView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        ])
+        speedView.alpha = 0
+        UIView.animate(withDuration: 0.2) {
+            speedView.alpha = 1
+        }
+        currentSpeedAdjustmentView = speedView
+    }
+
+    private func endSpeedEdit(shouldKeepCurrentSelection: Bool) {
+        guard let speedView = currentSpeedAdjustmentView else { return }
+        let targetIndex = currentSpeedAdjustmentClipIndex
+        let resolvedIndex = shouldKeepCurrentSelection ? targetIndex : selectedClipIndex
+        UIView.animate(withDuration: 0.2, animations: {
+            speedView.alpha = 0
+        }, completion: { _ in
+            speedView.removeFromSuperview()
+        })
+        isSpeedPanelPresented = false
+        currentSpeedAdjustmentView = nil
+        projectSnapshotBeforeSpeed = nil
+        currentSpeedAdjustmentClipIndex = nil
+        originalSpeed = nil
+        selectedClipIndex = resolvedIndex
+        completeProjectChangeIfNeeded()
+        refreshAfterProjectChange(seekTo: timelineView.currentTime())
     }
 
     private func endVolumeEdit(shouldKeepCurrentSelection: Bool) {
@@ -652,6 +722,15 @@ final class VideoEditorViewController: UIViewController {
         showVolumePanel(for: index)
     }
 
+    @objc private func speedTapped() {
+        pausePlayback()
+        guard let index = selectedOrPlayheadIndex() else { return }
+        if currentSpeedAdjustmentView != nil {
+            return
+        }
+        showSpeedPanel(for: index)
+    }
+
     @objc private func deleteTapped() {
         pausePlayback()
         deleteSelectedClip()
@@ -679,7 +758,9 @@ extension VideoEditorViewController: LHMediaTimelineDataSource {
         guard let clip = project.clip(at: index) else {
             return CGSize(width: 88, height: mediaTimeline.timeUnit.unitWidth)
         }
-        return CGSize(width: clip.clippingDuration.toWidth(timeUnit: mediaTimeline.timeUnit), height: mediaTimeline.timeUnit.unitWidth)
+        let w = clip.clippingDuration.toWidth(timeUnit: mediaTimeline.timeUnit)
+        print("[SIZE_FRAGMENT] index=\(index) clippingDuration=\(clip.clippingDuration) width=\(w) projectStart=\(clip.projectStart.seconds) totalDuration=\(project.totalDuration.seconds)")
+        return CGSize(width: w, height: mediaTimeline.timeUnit.unitWidth)
     }
 
     func createFragmentCell(for mediaTimeline: LHMediaTimeline) -> LHVideoFragmentCell {

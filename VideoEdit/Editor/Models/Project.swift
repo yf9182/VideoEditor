@@ -51,7 +51,11 @@ struct Project {
 
     mutating func setSpeed(_ speed: Double, at index: Int) {
         guard clips.indices.contains(index) else { return }
+        let oldSpeed = clips[index].speed
+        let ratio = oldSpeed / max(speed, 0.1)
         clips[index].speed = max(speed, 0.1)
+        clips[index].leftInset = clips[index].leftInset * ratio
+        clips[index].rightInset = clips[index].rightInset * ratio
         recomputeStartTimes(startingAt: index)
     }
 
@@ -161,10 +165,17 @@ extension Project {
                 try targetTrack.insertTimeRange(timeRange, of: videoAssetTrack, at: sourceStartTime)
                 if clip.speed != 1.0 {
                     let scaledDuration = CMTimeMultiplyByFloat64(timeRange.duration, multiplier: 1 / clip.speed)
-                    targetTrack.scaleTimeRange(CMTimeRange(start: sourceStartTime, duration: timeRange.duration), toDuration: scaledDuration)
-                    finalDuration = scaledDuration
+                    print("[COMP_SPEED] clip[\(index)] speed=\(clip.speed) timeRangeDuration=\(timeRange.duration.seconds)s scaledDuration=\(scaledDuration.seconds)s sourceStartTime=\(sourceStartTime.seconds)s")
+                    do {
+                        try targetTrack.scaleTimeRange(CMTimeRange(start: sourceStartTime, duration: timeRange.duration), toDuration: scaledDuration)
+                        finalDuration = scaledDuration
+                        print("[COMP_SPEED] scaleTimeRange SUCCESS -> finalDuration=\(finalDuration.seconds)s")
+                    } catch {
+                        print("[COMP_SPEED] scaleTimeRange FAILED: \(error) -> keeping finalDuration=\(finalDuration.seconds)s")
+                    }
                 }
             } catch {
+                print("[COMP_ERROR] insertTimeRange failed: \(error)")
                 return nil
             }
 
@@ -174,7 +185,7 @@ extension Project {
                     try audioTrack.insertTimeRange(timeRange, of: audioAssetTrack, at: sourceStartTime)
                     if clip.speed != 1.0 {
                         let scaledDuration = CMTimeMultiplyByFloat64(timeRange.duration, multiplier: 1 / clip.speed)
-                        audioTrack.scaleTimeRange(CMTimeRange(start: sourceStartTime, duration: timeRange.duration), toDuration: scaledDuration)
+                        try? audioTrack.scaleTimeRange(CMTimeRange(start: sourceStartTime, duration: timeRange.duration), toDuration: scaledDuration)
                     }
 
                     let audioMixInput = AVMutableAudioMixInputParameters(track: audioTrack)
@@ -230,4 +241,3 @@ extension Project {
         return (composition, videoComposition, audioMix)
     }
 }
-
