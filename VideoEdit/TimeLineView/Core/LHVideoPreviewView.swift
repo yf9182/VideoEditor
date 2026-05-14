@@ -61,6 +61,8 @@ public final class LHVideoPreviewView: UIView {
     private var pressingIndex: Int?
     private var pressingOriginalLoc: CGPoint?
     private var pressingLastLoc: CGPoint?
+    private var leftDragLastTranslationX: CGFloat = 0
+    private var rightDragLastTranslationX: CGFloat = 0
     private lazy var tapGestureRecognizer: UITapGestureRecognizer = {
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(ges:)))
         tap.delegate = self
@@ -267,12 +269,29 @@ public final class LHVideoPreviewView: UIView {
         switch ges.state {
         case .began:
             draggingBarDirection = direction
+            switch direction {
+            case .left:
+                leftDragLastTranslationX = 0
+            case .right:
+                rightDragLastTranslationX = 0
+            }
             delegate?.videoPreviewView(self, beginDragSelectBar: selectBar, on: direction, at: selectedIndex)
         case .changed:
             let translationX = ges.translation(in: self).x
-            layoutSelectedFragmentView(indexAt: selectedIndex, onDragging: direction, offset: translationX)
+            let lastTranslationX: CGFloat
+            switch direction {
+            case .left:
+                lastTranslationX = leftDragLastTranslationX
+                leftDragLastTranslationX = translationX
+            case .right:
+                lastTranslationX = rightDragLastTranslationX
+                rightDragLastTranslationX = translationX
+            }
+            layoutSelectedFragmentView(indexAt: selectedIndex, onDragging: direction, offset: translationX - lastTranslationX)
         case .ended, .cancelled, .failed:
             draggingBarDirection = nil
+            leftDragLastTranslationX = 0
+            rightDragLastTranslationX = 0
             delegate?.videoPreviewView(self, endDragSelectBar: selectBar, on: direction, at: selectedIndex)
         default:
             break

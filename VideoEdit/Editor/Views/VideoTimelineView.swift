@@ -319,7 +319,15 @@ extension VideoTimelineView: UICollectionViewDataSource, UICollectionViewDelegat
         let selected = indexPath.item == selectedIndex
         cell.configure(clip: clip, selected: selected, durationText: durationText)
         cell.onTrim = { [weak self] cell, side, translation, state in
-            guard let self = self, let indexPath = collectionView.indexPath(for: cell) else { return }
+            guard let self = self, let indexPath = self.collectionView.indexPath(for: cell) else { return }
+            switch state {
+            case .began:
+                self.collectionView.isScrollEnabled = false
+            case .ended, .cancelled, .failed:
+                self.collectionView.isScrollEnabled = true
+            default:
+                break
+            }
             self.delegate?.videoTimelineView(self, didRequestTrimAt: indexPath.item, side: side, translation: translation, state: state)
         }
 

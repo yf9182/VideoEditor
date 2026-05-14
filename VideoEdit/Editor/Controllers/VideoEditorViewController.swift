@@ -200,8 +200,7 @@ final class VideoEditorViewController: UIViewController {
         actionStack.spacing = 0
         bottomBar.addSubview(actionStack)
         actionStack.snp.makeConstraints { make in
-            make.width.equalTo(288)
-            make.centerX.equalToSuperview()
+            make.leading.trailing.equalToSuperview().inset(8)
             make.bottom.equalTo(bottomBar.safeAreaLayoutGuide.snp.bottom).offset(-10)
         }
     }
@@ -222,7 +221,7 @@ final class VideoEditorViewController: UIViewController {
         timelineContainer.snp.makeConstraints { make in
             make.leading.trailing.equalToSuperview()
             make.bottom.equalTo(bottomBar.snp.top)
-            make.height.equalTo(200)
+            make.height.equalTo(150)
         }
 
         bottomBar.snp.makeConstraints { make in
@@ -241,7 +240,7 @@ final class VideoEditorViewController: UIViewController {
 
         addVideoButton.snp.makeConstraints { make in
             make.trailing.equalToSuperview().inset(16)
-            make.top.equalToSuperview().offset(44 + 25 - (28 / 2))
+            make.centerY.equalTo(timelineView)
             make.size.equalTo(CGSize(width: 28, height: 28))
         }
 
@@ -773,7 +772,6 @@ extension VideoEditorViewController: LHMediaTimelineDelegate {
             let clamped = max(0, min(maxInset, newInset))
             project.setRightInset(clamped, at: index)
         }
-        refreshAfterProjectChange(seekTo: mediaTimeline.currentTime())
     }
 
     func mediaTimeline(_ mediaTimeline: LHMediaTimeline, endDragFragmentAt index: Int, direction: LHMediaTimeline.Direction) {

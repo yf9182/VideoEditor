@@ -20,6 +20,8 @@ final class VideoTimelineCell: UICollectionViewCell {
     private var previewRightInset: CGFloat = 0
     private var panStartLeftInset: CGFloat = 0
     private var panStartRightInset: CGFloat = 0
+    private var lastLeftTranslationX: CGFloat = 0
+    private var lastRightTranslationX: CGFloat = 0
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -35,6 +37,8 @@ final class VideoTimelineCell: UICollectionViewCell {
         thumbnailView.image = nil
         previewLeftInset = 0
         previewRightInset = 0
+        lastLeftTranslationX = 0
+        lastRightTranslationX = 0
         selectionOverlay.isHidden = true
         trimShadeView.alpha = 0
     }
@@ -87,6 +91,8 @@ final class VideoTimelineCell: UICollectionViewCell {
         trimShadeView.alpha = 0
         previewLeftInset = 0
         previewRightInset = 0
+        lastLeftTranslationX = 0
+        lastRightTranslationX = 0
         setNeedsLayout()
     }
 
@@ -133,6 +139,7 @@ final class VideoTimelineCell: UICollectionViewCell {
         let translation = gesture.translation(in: contentView)
         if gesture.state == .began {
             panStartLeftInset = previewLeftInset
+            lastLeftTranslationX = 0
             trimShadeView.alpha = 1
         }
 
@@ -141,9 +148,12 @@ final class VideoTimelineCell: UICollectionViewCell {
         previewLeftInset = min(current, max(0, bounds.width - 72))
         trimShadeView.alpha = 1
         setNeedsLayout()
-        onTrim?(self, .left, gesture.translation(in: contentView).x, gesture.state)
+        let delta = translation.x - lastLeftTranslationX
+        lastLeftTranslationX = translation.x
+        onTrim?(self, .left, delta, gesture.state)
         if gesture.state == .ended || gesture.state == .cancelled || gesture.state == .failed {
             gesture.setTranslation(.zero, in: contentView)
+            lastLeftTranslationX = 0
             trimShadeView.alpha = 0
         }
     }
@@ -152,6 +162,7 @@ final class VideoTimelineCell: UICollectionViewCell {
         let translation = gesture.translation(in: contentView)
         if gesture.state == .began {
             panStartRightInset = previewRightInset
+            lastRightTranslationX = 0
             trimShadeView.alpha = 1
         }
 
@@ -160,9 +171,12 @@ final class VideoTimelineCell: UICollectionViewCell {
         previewRightInset = min(current, max(0, bounds.width - 72))
         trimShadeView.alpha = 1
         setNeedsLayout()
-        onTrim?(self, .right, gesture.translation(in: contentView).x, gesture.state)
+        let delta = translation.x - lastRightTranslationX
+        lastRightTranslationX = translation.x
+        onTrim?(self, .right, delta, gesture.state)
         if gesture.state == .ended || gesture.state == .cancelled || gesture.state == .failed {
             gesture.setTranslation(.zero, in: contentView)
+            lastRightTranslationX = 0
             trimShadeView.alpha = 0
         }
     }

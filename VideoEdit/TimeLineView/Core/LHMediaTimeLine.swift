@@ -4,6 +4,7 @@ import AVFoundation
 private let kTimeLineRulerTrackHeight: CGFloat = 14
 private let kVideoPreviewTrackHeight: CGFloat = 50
 private let kVideoFragmentSpacing: CGFloat = 2
+private let kTrackVerticalSpacing: CGFloat = 8
 
 public protocol LHMediaTimelineDataSource: AnyObject {
     func numberFragment(in mediaTimeline: LHMediaTimeline) -> Int
@@ -377,7 +378,12 @@ public final class LHMediaTimeline: UIView {
         timeLineRuler.frame = CGRect(x: 0, y: contentInset.top + timeLineRulerInset.top, width: bounds.width, height: timeLineRulerHeight)
         let videoPreviewViewInset = delegate?.mediaTimeline(self, insetForTrackAt: 1) ?? .zero
         let videoPreviewViewHeight = delegate?.mediaTimeline(self, heightForTrackAt: 1) ?? kVideoPreviewTrackHeight
-        videoPreviewView.frame = CGRect(x: contentInset.left + videoPreviewViewInset.left, y: timeLineRuler.frame.maxY + timeLineRulerInset.bottom + videoPreviewViewInset.top, width: width, height: videoPreviewViewHeight)
+        let trackSpacing = max(kTrackVerticalSpacing, timeLineRulerInset.bottom + videoPreviewViewInset.top)
+        let centeredPreviewY = max(
+            timeLineRuler.frame.maxY + trackSpacing,
+            (bounds.height - videoPreviewViewHeight) * 0.5
+        )
+        videoPreviewView.frame = CGRect(x: contentInset.left + videoPreviewViewInset.left, y: centeredPreviewY, width: width, height: videoPreviewViewHeight)
         updateMuteButtonPosition()
         height = videoPreviewView.frame.maxY + videoPreviewViewInset.bottom
         if let multipleTracks, !multipleTracks.isEmpty {
@@ -385,9 +391,9 @@ public final class LHMediaTimeline: UIView {
                 let track = multipleTracks[index]
                 let trackInset = delegate?.mediaTimeline(self, insetForTrackAt: index + 2) ?? .zero
                 let trackHeight = delegate?.mediaTimeline(self, heightForTrackAt: index + 2) ?? 0
-                track.frame = CGRect(x: contentInset.left + trackInset.left, y: videoPreviewView.frame.maxY + videoPreviewViewInset.bottom + trackInset.top, width: width, height: trackHeight)
+                track.frame = CGRect(x: contentInset.left + trackInset.left, y: videoPreviewView.frame.maxY + videoPreviewViewInset.bottom + trackSpacing + trackInset.top, width: width, height: trackHeight)
                 if track.superview == nil { scrollView.addSubview(track) }
-                height += trackInset.top + trackHeight + trackInset.bottom
+                height += trackSpacing + trackInset.top + trackHeight + trackInset.bottom
             }
         }
         height += contentInset.bottom
